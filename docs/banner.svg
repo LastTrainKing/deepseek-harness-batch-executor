@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="280" viewBox="0 0 1200 280" role="img" aria-label="DSH BATCH EXECUTOR">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#111827"/>
+      <stop offset="1" stop-color="#4338ca"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#818cf8" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#818cf8" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#818cf8" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".85" cy=".2" r=".7">
+      <stop offset="0" stop-color="#818cf8" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#818cf8" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity=".05"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="280" rx="18" fill="url(#bg)"/>
+  <rect width="1200" height="280" rx="18" fill="url(#grid)"/>
+  <rect width="1200" height="280" rx="18" fill="url(#glow)"/>
+  <path d="M0 232 H1200" stroke="url(#line)" stroke-width="2"/>
+  <text x="64" y="58" font-family="'Segoe UI','Microsoft YaHei',sans-serif" font-size="14" letter-spacing="5" fill="#818cf8" fill-opacity=".9">PROGRAMMATIC TOOL CALLING</text>
+  <text x="64" y="128" font-family="'Segoe UI','Microsoft YaHei',sans-serif" font-size="46" font-weight="700" fill="#ffffff" letter-spacing="1">DSH BATCH EXECUTOR</text>
+  <text x="64" y="174" font-family="'Segoe UI','Microsoft YaHei','PingFang SC',sans-serif" font-size="24" fill="#e2e8f0">DeepSeek Harness 批量执行 Skill</text>
+  <text x="64" y="222" font-family="'Segoe UI','Microsoft YaHei',sans-serif" font-size="15" fill="#cbd5e1" fill-opacity=".78">Python 3.8+ · 标准库 · 零依赖 · 本地验证</text>
+  <g transform="translate(1030,52)">
+    <rect width="110" height="30" rx="15" fill="#ffffff" fill-opacity=".1" stroke="#ffffff" stroke-opacity=".22"/>
+    <text x="55" y="20" text-anchor="middle" font-family="'Segoe UI',sans-serif" font-size="12" fill="#ffffff" fill-opacity=".85">LastTrainKing</text>
+  </g>
+  <g transform="translate(948,210)" opacity=".9">
+    <rect width="192" height="34" rx="17" fill="#000000" fill-opacity=".28" stroke="#818cf8" stroke-opacity=".55"/>
+    <circle cx="18" cy="17" r="4" fill="#818cf8"/>
+    <text x="32" y="22" font-family="'Segoe UI',sans-serif" font-size="13" fill="#ffffff" fill-opacity=".9">Open Source</text>
+  </g>
+</svg>

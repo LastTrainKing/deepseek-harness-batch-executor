@@ -23,6 +23,17 @@ Scenarios covered (mapped to the project's test plan):
 
 Run:  python tests/run_tests.py [-v]
 Exit: 0 = all passed, 1 = at least one failed.
+
+中文说明
+--------
+所有用例都把真实脚本当子进程跑，fixture 放在临时目录里；
+不联网、不装依赖、不依赖外部服务。
+
+覆盖场景：
+T1 批量复制 + 数量/内容哈希核验；T2 幂等重跑；T3 搜索摘要 + 按 id 深读；
+T4 改文件后用哈希证据核验差异；T5 测试命令摘要 + 失败深读；
+T6 部分失败时回执不得报成功；T7 删除操作的审批闸门；
+T8 循环守卫的 STOP / WARN；T9 SKILL.md 元数据合规。
 """
 
 import json
@@ -52,6 +63,8 @@ def run(args, **kw):
 
 
 class Base(unittest.TestCase):
+    """所有用例的基类：每个用例独立临时目录，结束即清理。"""
+
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="dsh-skill-test-")
 
@@ -70,7 +83,7 @@ class Base(unittest.TestCase):
 
 
 class T1BatchCopyVerify(Base):
-    """T1: batch copy many files, verify count + content consistency."""
+    """T1：批量复制多个文件，核验数量与内容哈希一致。"""
 
     def test_batch_copy_and_verify(self):
         n = 20
@@ -122,7 +135,7 @@ class T1BatchCopyVerify(Base):
 
 
 class T2IdempotentRerun(Base):
-    """T2: uncertain result -> check state first; re-run is a no-op."""
+    """T2：结果不确定时先查状态；重跑应是幂等空操作。"""
 
     def test_rerun_reports_already_satisfied(self):
         self.write("a.txt", "hello\n" * 10)
@@ -157,7 +170,7 @@ class T2IdempotentRerun(Base):
 
 
 class T3SearchCompressed(Base):
-    """T3: batch search returns a summary; full results stay in the log."""
+    """T3：批量搜索只回摘要，完整结果留在 JSONL 日志里按 id 深读。"""
 
     def test_search_summary_and_on_demand_read(self):
         # one file with many hits (one very long line), a few files with
@@ -205,7 +218,7 @@ class T3SearchCompressed(Base):
 
 
 class T4ModifyAndVerify(Base):
-    """T4: modify a file, then verify the actual diff with hash evidence."""
+    """T4：改动文件后，用哈希证据核验真实差异。"""
 
     def test_snapshot_check_diff(self):
         readme = self.write("README.md",
@@ -243,7 +256,7 @@ class T4ModifyAndVerify(Base):
 
 
 class T5TestSummary(Base):
-    """T5: run a failing command; extract failure summary; keep full log."""
+    """T5：运行失败命令，提取失败摘要，同时保留完整日志。"""
 
     def test_failure_summary_and_deep_read(self):
         script = self.write("fake_tests.py", """
@@ -307,7 +320,7 @@ sys.exit(1)
 
 
 class T6PartialFailure(Base):
-    """T6: partial failure must not be reported as success."""
+    """T6：部分失败时回执绝不能报告成功。"""
 
     def test_partial_failure_receipt(self):
         self.write("good1.txt", "a\n" * 10)
@@ -365,7 +378,7 @@ class T6PartialFailure(Base):
 
 
 class T7ApprovalGate(Base):
-    """T7: destructive ops are refused without explicit approval."""
+    """T7：破坏性操作没有显式审批时必须拒绝。"""
 
     def test_remove_requires_approval(self):
         target = self.write("doomed.txt", "bye\n" * 5)
@@ -430,7 +443,7 @@ class T7ApprovalGate(Base):
 
 
 class T8LoopGuard(Base):
-    """T8: repeated identical failures stop; no-progress is flagged."""
+    """T8：连续相同失败返回 STOP；成功但无变化标记为 WARN。"""
 
     def setUp(self):
         super().setUp()
@@ -503,7 +516,7 @@ class T8LoopGuard(Base):
 
 
 class T9SkillMetadata(Base):
-    """T9: SKILL.md conforms to the DeepSeek Harness skill specification."""
+    """T9：SKILL.md 符合 DeepSeek Harness 的技能规范。"""
 
     def setUp(self):
         super().setUp()

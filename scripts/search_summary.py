@@ -17,6 +17,17 @@ On-demand deep reads:
 Exit codes: 0 = ran (matches or not), 1 = fatal error (bad root/pattern).
 
 Stdlib only. Python 3.8+.
+
+中文说明
+--------
+在一棵目录树里按正则或字面量搜索，stdout 只给压缩摘要：
+总命中数、涉及文件数、每文件计数、几条跨文件均匀抽取的代表性命中。
+**完整结果**写入 JSONL 日志，模型可以按 id 按需深读，而不是一次接收几百行。
+
+- ``--show-id m-0041``：打印某条完整日志（不截断）；
+- ``--read-log``：只打印完整日志路径，便于脚本消费。
+
+退出码：0=已执行（不管有没有命中），1=致命错误（根目录/正则非法）。
 """
 
 import argparse
@@ -46,7 +57,11 @@ def looks_binary(path):
 
 
 def search_tree(root, rx, includes, excludes):
-    """Return (matches, per_file_counts). matches keep the FULL line text."""
+    """遍历目录树搜索，返回 (命中列表, 每文件计数)。
+
+    跳过符号链接目录、内置排除目录、二进制文件；
+    命中记录保留**完整原始行**，截断只发生在打印摘要时。
+    """
     matches = []
     per_file = {}
     for dirpath, dirnames, filenames in os.walk(root):
@@ -74,7 +89,7 @@ def search_tree(root, rx, includes, excludes):
 
 
 def pick_representative(matches, top_n):
-    """Round-robin across files so the sample is not dominated by one file."""
+    """跨文件轮询抽取代表命中，避免样本被单一大文件垄断。"""
     by_file = {}
     for m in matches:
         by_file.setdefault(m["file"], []).append(m)
@@ -93,6 +108,7 @@ def pick_representative(matches, top_n):
 
 
 def show_id(log_path, entry_id):
+    """按稳定 id 打印一条完整日志条目，供「先摘要、后深读」使用。"""
     with open(log_path, "r", encoding="utf-8") as fh:
         for line in fh:
             try:
@@ -108,6 +124,7 @@ def show_id(log_path, entry_id):
 
 
 def main(argv=None):
+    """命令行入口：搜索 → 摘要 → 写 JSONL 日志；或按 id 深读。"""
     ap = argparse.ArgumentParser(
         description="Search a file tree and return a compressed summary; "
                     "full results go to a JSONL log for on-demand reading.")

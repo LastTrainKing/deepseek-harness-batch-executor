@@ -31,6 +31,27 @@ Exit codes: check -> 0 = PROCEED, 2 = STOP (WARN also 0 with a warning);
 record/status/reset -> 0 ok, 1 = error.
 
 Stdlib only. Python 3.8+.
+
+中文说明
+--------
+本脚本解决「Agent 反复重试同一个失败操作，或反复验证但世界没有变化」的问题。
+每个工作区维护一个小型 JSON 状态文件，只回答一个问题：**这个动作现在还能不能再执行一次？**
+
+典型用法：
+
+1. ``check --action KEY``：返回 PROCEED / WARN / STOP；
+2. 只有 PROCEED 才执行动作；
+3. ``record --action KEY --result ok|fail --evidence-file PATH`` 记录结果与证据哈希；
+4. 收到 STOP 必须停下并报告原因，不准换个说法继续重试。
+
+判定规则：
+
+- 同一动作连续两次失败，且证据哈希相同 → STOP（世界没变，重试就是死循环）；
+- 失败次数达到 ``--max-attempts`` → STOP；
+- 上次报告成功但证据哈希没变 → WARN（可能是空操作，先验证再宣称成功）；
+- 证据变了，或首次执行 → PROCEED。
+
+退出码：``check`` 为 0=PROCEED/WARN，2=STOP；其余子命令 0=成功，1=错误。
 """
 
 import argparse
@@ -83,7 +104,13 @@ def append_journal(journal_path, entry):
 
 
 def verdict_for(action, state, max_attempts):
-    """Return (verdict, reason). verdict in {PROCEED, WARN, STOP}."""
+    """返回 (verdict, reason)，verdict ∈ {PROCEED, WARN, STOP}。
+
+    这是整个「止损」逻辑的核心：
+    - 先看上次结果；失败时优先检查「次数上限」和「证据是否连续相同」；
+    - 成功时检查证据是否变化，防止把空操作当成完成；
+    - 只有在证据发生变化、或确实还有新信息时，才允许再试一次。
+    """
     a = state["actions"].get(action)
     if not a:
         return "PROCEED", "first attempt for this action"
@@ -117,6 +144,7 @@ def verdict_for(action, state, max_attempts):
 
 
 def cmd_check(args):
+    """只读检查：不修改状态，只根据历史给出「能不能再试」。"""
     state = load_state(args.state_file)
     verdict, reason = verdict_for(args.action, state, args.max_attempts)
     a = state["actions"].get(args.action)
@@ -136,6 +164,11 @@ def cmd_check(args):
 
 
 def cmd_record(args):
+    """记录一次执行结果，并维护最近 20 条历史。
+
+    证据哈希既可以由调用方直接传入，也可以指定文件让脚本现算。
+    只有「可比较的证据」才能识别出「世界没变」的无效重试。
+    """
     evidence = args.evidence
     if args.evidence_file:
         evidence = sha256_file(args.evidence_file)
@@ -156,6 +189,7 @@ def cmd_record(args):
     a["last_result"] = args.result
     a["last_evidence"] = evidence
     a["last_ts"] = ts
+    # 只保留最近 20 条，避免状态文件随会话无限膨胀
     a["history"].append({"ts": ts, "result": args.result,
                          "evidence": evidence})
     a["history"] = a["history"][-20:]

@@ -1,4 +1,41 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="DSH Batch Executor" width="100%">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square" alt="Python 3.8+">
+  <img src="https://img.shields.io/badge/dependencies-zero-22C55E?style=flat-square" alt="Zero dependencies">
+  <img src="https://img.shields.io/badge/network-none-0EA5E9?style=flat-square" alt="No network">
+  <img src="https://img.shields.io/badge/DeepSeek%20Harness-skill-4F46E5?style=flat-square" alt="DSH skill">
+  <img src="https://img.shields.io/badge/license-MIT-F59E0B?style=flat-square" alt="MIT">
+</p>
+
 # deepseek-harness-batch-executor
+
+> **一句话**：把 Agent 会话里「复制、检查、统计、验证」这类确定性步骤合并成一次脚本执行，只把判断留给模型，并用本地证据验收结果。
+
+## 30 秒看懂
+
+| 你想知道 | 答案 |
+|---|---|
+| 它解决什么问题 | 长会话里每个机械步骤都触发一轮模型往返，上下文越滚越贵，结果还没人验证 |
+| 怎么解决 | 计划 → 一次批量执行 → 本地校验 → 紧凑回执；完整日志落盘，按需深读 |
+| 需要装依赖吗 | 不需要。Python 3.8+ 标准库，零 pip、零网络 |
+| 怎么防止乱删 | `remove` 必须同时在计划里声明 `requires_approval` 和命令行带 `--approve`，缺一即拒绝 |
+| 怎么防止死循环 | `loop_guard.py` 用证据哈希识别「世界没变」的重复重试，达到上限返回 STOP |
+| 和 DSH 什么关系 | 可作为 DSH 原生 Skill/插件安装，也可在任意能跑 Python 的 Agent 环境里单独用 |
+
+## 中文批注
+
+`scripts/`、`lib/`、`tests/` 的模块头与关键函数已补中文说明，重点解释「为什么这样设计」而不是逐行翻译：
+
+- `batch_exec.py`：计划字段、覆盖策略、审批闸门、退出码；
+- `loop_guard.py`：证据哈希如何识别「世界没变」的无效重试；
+- `verify_state.py`：snapshot / check / diff 的证据链；
+- `search_summary.py`、`test_summary.py`：摘要与完整日志的分工；
+- `lib/index.js`：DSH 插件如何发现并返回 SKILL.md。
+
+> 中文批注只增加注释与文档字符串，不改任何执行逻辑。
 
 > **简体中文**：面向 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) 的高效执行 Skill——让**模型只参与真正需要判断的步骤**，把确定性工作合并为一次脚本化执行（程序化工具调用 PTC 纪律），在汇报前**本地核验**结果（数量、sha256 树哈希、差异），并对无效重试**及时止损**。
 >

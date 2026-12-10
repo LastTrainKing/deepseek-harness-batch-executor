@@ -22,6 +22,19 @@ Exit codes: 0 = command succeeded, 2 = command failed (summary still printed),
 3 = fatal error (command could not be run), 4 = timeout.
 
 Stdlib only. Python 3.8+.
+
+中文说明
+--------
+运行测试/构建/lint 命令，完整 stdout+stderr 全部落日志，stdout 只打印：
+退出码、通过/失败计数（识别 pytest / jest / go test；识别不了就做通用错误行扫描）、
+有上限的失败列表、日志路径。
+
+- ``--show-failure N``：从日志里打印第 N 条失败的完整上下文，**不重跑命令**；
+- ``--tail N``：打印日志最后 N 行。
+
+完整日志永不丢弃：摘要里放不下的堆栈、尾部错误和关键证据仍可按需取回。
+
+退出码：0=命令成功，2=命令失败（仍打印摘要），3=命令无法启动，4=超时。
 """
 
 import argparse
@@ -37,11 +50,12 @@ MAX_FAILURE_CHARS_DEFAULT = 300
 
 
 def parse_output(text):
-    """Extract counts and failures from test-runner output.
+    """从测试输出里抽取计数与失败项。
 
-    Recognized formats: pytest, jest, go test. Everything else falls back to
-    a generic 'candidate error line' scan (never claims counts it cannot
-    find)."""
+    只认 pytest / jest / go test 三种明确格式；识别不了就退回
+    「候选错误行」扫描，并明确标注这是候选、不是框架摘要，
+    **绝不编造拿不到的计数**。
+    """
     info = {"format": "generic", "counts": {}, "failures": []}
 
     m = re.search(r"(\d+)\s+failed", text)
@@ -91,6 +105,10 @@ def parse_output(text):
 
 
 def show_failure(log_path, index):
+    """打印第 index 条失败的完整上下文（失败标识前后各若干行）。
+
+    只读已有日志，不重新执行命令：失败现场只发生一次，重跑可能改变它。
+    """
     with open(log_path, "r", encoding="utf-8", errors="replace") as fh:
         text = fh.read()
     info = parse_output(text)
@@ -129,6 +147,7 @@ def tail(log_path, n):
 
 
 def main(argv=None):
+    """命令行入口：执行命令并摘要，或从既有日志深读失败/尾部。"""
     ap = argparse.ArgumentParser(
         description="Run a command and return a compressed summary; full "
                     "output goes to a local log for on-demand deep reads.")
@@ -186,7 +205,7 @@ def main(argv=None):
         return 3
     elapsed_ms = int((time.time() - started) * 1000)
 
-    # full log - never discarded
+    # 完整日志永不丢弃：摘要只做索引，失败现场仍可按需取回
     os.makedirs(args.log_dir, exist_ok=True)
     log_path = os.path.join(
         args.log_dir,

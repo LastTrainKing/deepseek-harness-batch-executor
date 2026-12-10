@@ -20,6 +20,16 @@ Exit codes: snapshot 0 / 1; check 0 = all pass, 2 = any fail, 1 = fatal;
 diff 0 = computed (result in output), 1 = fatal.
 
 Stdlib only. Python 3.8+.
+
+中文说明
+--------
+回答一个具体问题：**改动到底落盘了没有？** 不靠再读一遍全文，靠哈希和差异。
+
+- ``snapshot``：把路径的 exists / size / sha256（目录则逐文件哈希）写入期望文件；
+- ``check``：拿当前状态与期望文件比对，逐项打印 PASS/FAIL 和「期望 vs 实际」的哈希前缀；
+- ``diff``：比较两个文件或两棵目录树，stdout 只给紧凑摘要，完整 diff 写日志。
+
+退出码：``snapshot`` 0/1；``check`` 0=全过，2=有失败，1=致命；``diff`` 0=已计算，1=致命。
 """
 
 import argparse
@@ -45,7 +55,7 @@ def sha256_file(path):
 
 
 def path_hashes(path):
-    """Return {relpath: sha256} for a file or every file under a directory."""
+    """返回 {相对路径: sha256}；单文件取文件名，目录递归并统一用 ``/`` 分隔。"""
     if os.path.isfile(path):
         return {os.path.basename(path): sha256_file(path)}
     out = {}
@@ -59,6 +69,11 @@ def path_hashes(path):
 
 
 def snapshot(paths):
+    """记录路径当前状态，生成 expectations JSON 的内存结构。
+
+    文件记 sha256 + 字节数；目录记逐文件哈希表和文件数；
+    不存在的路径也记一条 ``exists: false``，用于验证「应该被删掉」。
+    """
     entries = []
     for p in paths:
         entry = {"path": p, "exists": os.path.exists(p)}
@@ -73,6 +88,11 @@ def snapshot(paths):
 
 
 def check(expect_path):
+    """按期望文件逐项核验，返回带 PASS/FAIL 与证据说明的结果列表。
+
+    核验顺序：存在性 → 文件 sha256 / 目录逐文件哈希。
+    没有声明哈希的条目只校验存在，避免把「只想知道有没有」误判成失败。
+    """
     with open(expect_path, "r", encoding="utf-8") as fh:
         data = json.load(fh)
     results = []
@@ -123,7 +143,11 @@ def check(expect_path):
 
 
 def diff_paths(a, b, max_hunks, max_hunk_chars, log_dir):
-    """Compare two files or trees. Returns (report_dict, human_lines, log_path)."""
+    """比较两个文件或两棵目录树，返回 (报告字典, 人类可读行, 日志路径)。
+
+    stdout 只展示前几个 hunk；完整内容写日志，避免把上下文撑爆。
+    目录比较先比文件集合与哈希，再对内容变化的文件逐个出 diff。
+    """
     report = {"a": a, "b": b}
     lines = []
 
@@ -191,6 +215,7 @@ def diff_paths(a, b, max_hunks, max_hunk_chars, log_dir):
 
 
 def main(argv=None):
+    """命令行入口：snapshot / check / diff 三个子命令。"""
     ap = argparse.ArgumentParser(
         description="Snapshot / check / diff file state with hash evidence.")
     sub = ap.add_subparsers(dest="cmd", required=True)

@@ -24,6 +24,17 @@ Usage:
     python examples/bench_naive_vs_batched.py [--files 100] [--iterations 3]
                                               [--keep-fixtures]
 Results are printed as a table and written to bench-results.json.
+
+中文说明
+--------
+同一任务、同一批 fixture，对比两种执行方式：
+
+- 朴素方式：每个文件「复制 + 校验」各起一次命令，相当于每步一次模型工具调用；
+- 批量方式：一份计划、一次命令，完成预检 + 复制 + 核验。
+
+只测三件事：确定性部分的墙钟时间、命令执行次数、返回给调用方的字符数。
+**不测 token**：token 取决于宿主如何序列化历史，不能从字符数推算；
+要测就在目标宿主上用会话日志统计，不能编造。
 """
 
 import argparse
@@ -41,6 +52,7 @@ BATCH_EXEC = os.path.join(REPO, "scripts", "batch_exec.py")
 
 
 def make_fixtures(root, n):
+    """生成 n 个内容确定的小文件，保证两种方式比较的是同一批输入。"""
     src = os.path.join(root, "fixtures")
     os.makedirs(src, exist_ok=True)
     for i in range(n):
@@ -52,6 +64,7 @@ def make_fixtures(root, n):
 
 
 def build_plan(src, dst, n):
+    """构造与朴素方式等价的任务计划：逐文件复制 + 数量/树哈希核验。"""
     ops = [{"id": "op-%d" % (i + 1), "op": "copy",
             "src": os.path.join(src, "file-%04d.txt" % i),
             "dst": os.path.join(dst, "file-%04d.txt" % i)}
@@ -70,9 +83,10 @@ def build_plan(src, dst, n):
 
 
 def run_naive(python, src, dst, n):
-    """Naive pattern: one command per copy step (one model tool call each).
+    """朴素方式：每个文件先复制、再校验，各算一次命令。
 
-    Returns (seconds, command_count, payload_chars_returned).
+    返回 (耗时秒, 命令数, 返回字符数)。
+    这里的命令数与「模型工具调用数」一一对应，是无批量能力时的下限成本。
     """
     os.makedirs(dst, exist_ok=True)
     started = time.time()

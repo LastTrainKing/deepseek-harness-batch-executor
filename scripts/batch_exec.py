@@ -29,6 +29,24 @@ Exit codes: 0 = success (including already-satisfied work), 2 = partial
 failure or refusal, 1 = fatal error (bad plan, unwritable log directory).
 
 Stdlib only. Python 3.8+.
+
+中文说明
+--------
+把计划好的确定性文件操作一次性执行完，只回一份紧凑回执，完整细节写本地 JSON 日志。
+
+支持的 ``operations``：
+
+- ``copy``：复制文件或目录树，遵守覆盖策略；
+- ``mkdir``：建目录，可重复执行；
+- ``move``：移动/改名，永不覆盖；
+- ``remove``：删除文件或目录，必须同时满足计划里的 ``requires_approval: true``
+  和命令行的 ``--approve``，缺一即拒绝；
+- ``expect``：断言路径存在/不存在，或 sha256 等于指定值。
+
+``verify`` 支持：``count``（glob 计数）、``hash``（两路径哈希相等）、
+``tree-hash``（两棵目录树逐文件哈希相等）。
+
+退出码：0=成功（含 already_satisfied），2=部分失败/拒绝，1=致命错误（计划非法、日志目录不可写）。
 """
 
 import argparse
@@ -58,7 +76,11 @@ def sha256_file(path):
 
 
 def path_hashes(path):
-    """Return {relpath: sha256} for a file or every file under a directory."""
+    """返回 {相对路径: sha256}：单文件只返回自身，目录则递归所有文件。
+
+    目录遍历前先排序，保证同一棵树在不同机器上得到稳定的键顺序；
+    相对路径统一用 ``/``，避免 Windows 反斜杠造成哈希字典键不一致。
+    """
     if os.path.isfile(path):
         return {os.path.basename(path): sha256_file(path)}
     out = {}
@@ -72,9 +94,12 @@ def path_hashes(path):
 
 
 def copy_tree_with_policy(src, dst, policy):
-    """Copy a directory tree honoring the overwrite policy.
+    """按覆盖策略复制目录树，返回 (实际复制数, 已相同跳过数)。
 
-    Returns (copied_files, already_identical_files).
+    策略：
+    - ``never``：目标存在就报错，绝不覆盖；
+    - ``if-different``：内容哈希相同则跳过，并计入 already；
+    - ``always``：无条件覆盖。
     """
     copied = 0
     already = 0
@@ -99,6 +124,12 @@ def copy_tree_with_policy(src, dst, policy):
 
 
 class Executor(object):
+    """批量执行器：持有计划、覆盖策略、审批开关与逐条结果。
+
+    单个操作抛异常不会中断整批（除非显式 ``--fail-fast``）；
+    异常被归一化成 ``failed`` 记录，保留类型与消息作为证据。
+    """
+
     def __init__(self, plan, approve=False, dry_run=False):
         self.plan = plan
         self.approve = approve
@@ -110,6 +141,11 @@ class Executor(object):
 
     # ---- pre-check -----------------------------------------------------
     def pre_check(self):
+        """执行前静态检查：未知操作、缺字段、源不存在、删除未声明审批。
+
+        这些问题只报告、不阻断（除非计划本身非法），
+        目的是让模型看到真实的失败面，而不是靠猜。
+        """
         issues = []
         ops = self.plan.get("operations", [])
         for i, op in enumerate(ops):
@@ -251,6 +287,12 @@ class Executor(object):
 
     # ---- verification --------------------------------------------------
     def run_verify(self):
+        """执行计划里的核验项。
+
+        核验不是「命令返回 0」，而是对结果做可复算的检查：
+        文件数量、单文件哈希、整棵树逐文件哈希。任何一项失败都会写进回执，
+        并让进程以退出码 2 结束（dry-run 除外）。
+        """
         out = []
         for v in self.plan.get("verify", []):
             vtype = v.get("type")
@@ -353,6 +395,7 @@ def print_receipt(receipt, as_json):
 
 
 def main(argv=None):
+    """命令行入口：加载计划 → 预检 → 执行 → 核验 → 写日志 → 打回执。"""
     ap = argparse.ArgumentParser(
         description="Execute a planned batch of deterministic file operations "
                     "with local verification and a compact receipt.")
@@ -371,7 +414,7 @@ def main(argv=None):
                     help="print the receipt as JSON instead of text")
     args = ap.parse_args(argv)
 
-    # 1. load plan
+    # 1. 读取计划：文件不存在/JSON 非法都是致命错误，直接退出 1
     try:
         with open(args.plan, "r", encoding="utf-8") as fh:
             plan = json.load(fh)
@@ -390,13 +433,12 @@ def main(argv=None):
         print("fatal: %s" % exc, file=sys.stderr)
         return 1
 
-    # 2. pre-check (issues are reported; the batch still runs so the model
-    #    learns the real failure surface instead of a guessed one)
+    # 2. 预检：问题照报，批次仍继续跑，让模型看到真实失败面而不是猜测
     issues = ex.pre_check()
     for it in issues:
         print("[pre-check] %s" % it)
 
-    # 3. execute
+    # 3. 执行；--fail-fast 时把剩余操作标记为 skipped，而不是假装没发生
     started = time.time()
     if args.dry_run:
         for op in plan["operations"]:
@@ -415,11 +457,11 @@ def main(argv=None):
                                        "detail": "skipped due to --fail-fast"})
                 break
 
-    # 4. verify
+    # 4. 核验：即使操作全 ok，核验失败仍然返回 2
     verify = ex.run_verify()
     elapsed_ms = int((time.time() - started) * 1000)
 
-    # 5. write the full log (audit trail + on-demand deep read)
+    # 5. 写完整日志：审计、复盘、按需深读都靠它；日志写不了视为致命错误
     try:
         os.makedirs(args.log_dir, exist_ok=True)
         log_path = os.path.join(

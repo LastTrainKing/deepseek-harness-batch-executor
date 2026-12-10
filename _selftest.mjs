@@ -7,6 +7,11 @@
  * discovered and served.
  *
  * Run: node _selftest.mjs   (also wired as `npm test`)
+ *
+ * 中文说明：不依赖 DSH 运行时的插件冒烟测试。
+ * 模拟宿主对 `ctx.skills` 的调用方式（registerProvider + 生命周期 signal），
+ * 再驱动 provider 的 list()/get()，断言内置 SKILL.md 能被发现、完整返回，
+ * 并且取消信号能让查询拒绝返回目录。
  */
 import assert from 'node:assert/strict'
 import * as plugin from './lib/index.js'
